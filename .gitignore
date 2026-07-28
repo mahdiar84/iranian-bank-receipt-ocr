@@ -1,0 +1,43 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.streamlit/
+outputs/debug/
+outputs/tmp/
+outputs/*.json
+outputs/*.csv
+labels/*_lines/
+training/
+# Python environment
+.venv/
+venv/
+
+# Dataset
+data/
+
+# Training artifacts
+training/
+outputs/
+
+# Model files
+models/
+*.pdparams
+*.pth
+*.onnx
+
+# Generated labels
+labels/
+
+# Cache
+__pycache__/
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+
+# Runtime artifacts
+.runtime-debs/
+.runtime-libs/

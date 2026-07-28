@@ -1,0 +1,15 @@
+numpy==2.2.6
+opencv-contrib-python==4.10.0.84
+Pillow==12.3.0
+pydantic==2.13.4
+paddleocr==3.7.0
+paddlepaddle==3.2.1
+python-dotenv==1.0.1
+tqdm==4.66.4
+rapidfuzz==3.9.6
+streamlit==1.60.0
+fastapi==0.139.2
+uvicorn[standard]==0.51.0
+python-multipart==0.0.32
+pytest==8.3.2
+setuptools==75.8.0
