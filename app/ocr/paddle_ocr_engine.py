@@ -1,10 +1,8 @@
-from paddlex import create_pipeline
 import os
-
+from paddleocr import PaddleOCR
 from app.config import (
     OCR_DET_MODEL_DIR,
     OCR_DET_LIMIT_SIDE_LEN,
-    OCR_DET_MODEL_NAME,
     OCR_MIN_LINE_CONFIDENCE,
     OCR_REC_MODEL_DIR,
     OCR_REC_BATCH_SIZE,
@@ -12,57 +10,50 @@ from app.config import (
 )
 from app.utils.text_normalizer import canonicalize_text
 
-
 class PaddleOCREngine:
     VERSION = "paddleocr-finetuned-v1"
 
     def __init__(self) -> None:
-        # اولویت با مسیر مدل فاین‌تیون‌شده است
+        # اولویت مطلق با مسیر مدل فاین‌تیون‌شده‌ی شماست
         rec_dir = OCR_REC_MODEL_DIR or "/kaggle/working/output/rec_finetune_inference"
+        dict_path = "/kaggle/working/finetune_data/persian_dict.txt"
         
-        print(f"🚀 در حال بارگذاری پایپ‌لاین OCR با مدل Recognition: {rec_dir}")
-
-        # استفاده از API استاندارد PaddleX v3 که از .predict() و ساختار .json پشتیبانی می‌کند
-        self.pipeline = create_pipeline(
-            pipeline="OCR",
-            text_detection_model_name=OCR_DET_MODEL_NAME or "PP-OCRv4_server_det",
-            text_recognition_model_dir=rec_dir,  # 👈 مسیر حیاتی مدل فاین‌تیون‌شده
-            text_recognition_batch_size=OCR_REC_BATCH_SIZE or 8,
-            device="gpu" if OCR_USE_GPU else "cpu",
-            text_det_limit_side_len=OCR_DET_LIMIT_SIDE_LEN or 960,
-            text_det_box_thresh=0.5,
-            text_det_unclip_ratio=1.7,
-            text_rec_score_thresh=OCR_MIN_LINE_CONFIDENCE or 0.5,
+        print(f"🚀 در حال بارگذاری مدل فاین‌تیون‌شده از: {rec_dir}")
+        
+        # استفاده از کلاس استاندارد PaddleOCR که از دانلود جلوگیری می‌کند
+        self.ocr = PaddleOCR(
+            use_angle_cls=True,
+            lang="ar",
+            rec_model_dir=rec_dir,               # 👈 مسیر مدل فاین‌تیون‌شده
+            rec_char_dict_path=dict_path,        # 👈 دیکشنری فارسی
+            rec_batch_size=OCR_REC_BATCH_SIZE or 8,
+            use_gpu=OCR_USE_GPU,
+            show_log=False                       # خاموش کردن لاگ‌های اضافی
         )
+        print("✅ مدل با موفقیت و بدون دانلود اضافی بارگذاری شد!")
 
     def run(self, image_path: str) -> dict:
         lines = []
         
-        # در PaddleX v3، متد predict دقیقاً همان ساختار json["res"] را برمی‌گرداند
-        for result in self.pipeline.predict(image_path):
-            payload = result.json.get("res", {})
-            texts = payload.get("rec_texts") or []
-            scores = payload.get("rec_scores") or []
-            polygons = payload.get("rec_polys") or payload.get("dt_polys") or []
-
-            for text, confidence, polygon in zip(texts, scores, polygons):
-                confidence = float(confidence)
-                if confidence < OCR_MIN_LINE_CONFIDENCE:
-                    continue
+        # اجرای مدل (خروجی به صورت لیست است، نه آبجکت json)
+        result = self.ocr.ocr(image_path, cls=True)
+        
+        if result and result[0]:
+            for line in result[0]:
+                # ساختار خروجی PaddleOCR: [ [box_coordinates], (text, confidence) ]
+                box = line[0]
+                text = line[1][0]
+                confidence = float(line[1][1])
                 
-                # اطمینان از اینکه مختصات باکس عدد صحیح هستند
-                box = [[int(float(point[0])), int(float(point[1]))] for point in polygon]
-                
-                lines.append(
-                    {
+                if confidence >= OCR_MIN_LINE_CONFIDENCE:
+                    lines.append({
                         "text": str(text),
                         "normalized_text": canonicalize_text(str(text)),
                         "confidence": confidence,
-                        "box": box,
-                    }
-                )
+                        "box": [[int(float(p[0])), int(float(p[1]))] for p in box],
+                    })
 
-        # مرتب‌سازی خطوط از بالا به پایین و چپ به راست
+        # مرتب‌سازی خطوط از بالا به پایین
         lines.sort(
             key=lambda line: (
                 min(point[1] for point in line["box"]),
